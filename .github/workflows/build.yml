@@ -1,0 +1,62 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  jar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.12"
+
+      - name: Prepare source
+        run: |
+          set -e
+          ls -la
+          if [ -d AbyssClient ] && [ -f AbyssClient/build.gradle ]; then
+            echo "Using AbyssClient/"
+          elif [ -f INVINCI-CLIENT-src.tar.xz ]; then
+            tar -xJf INVINCI-CLIENT-src.tar.xz
+          elif [ -f abyss-src.tar.xz ]; then
+            tar -xJf abyss-src.tar.xz
+          else
+            echo "ERROR: missing INVINCI-CLIENT-src.tar.xz"
+            exit 1
+          fi
+          test -f AbyssClient/build.gradle
+          ls -la AbyssClient
+
+      - name: Build
+        working-directory: AbyssClient
+        run: |
+          set -e
+          chmod +x gradlew || true
+          bash gradlew remapJar --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+          echo "===== COMPILE ERRORS ====="
+          grep -E "error:|FAILED|What went wrong|Compilation failed|\.java:" /tmp/build.log || true
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: /tmp/build.log
+          if-no-files-found: ignore
+
+      - name: Upload JAR
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: INVINCI-CLIENT-jar
+          path: AbyssClient/build/libs/*.jar
+          if-no-files-found: error
