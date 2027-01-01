@@ -1,0 +1,65 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  jar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.12"
+
+      - name: Prepare source
+        run: |
+          set -e
+          echo "=== repo root ==="
+          ls -la
+          if [ -d AbyssClient ] && [ -f AbyssClient/build.gradle ]; then
+            echo "Using AbyssClient/ folder"
+          elif [ -f INVINCI-CLIENT-src.tar.xz ]; then
+            echo "Extracting INVINCI-CLIENT-src.tar.xz"
+            tar -xJf INVINCI-CLIENT-src.tar.xz
+          elif [ -f abyss-src.tar.xz ]; then
+            echo "Extracting abyss-src.tar.xz"
+            tar -xJf abyss-src.tar.xz
+          elif [ -f AbyssClient-src.zip ]; then
+            echo "Extracting AbyssClient-src.zip"
+            mkdir -p AbyssClient
+            unzip -qo AbyssClient-src.zip -d AbyssClient
+          else
+            echo "ERROR: missing source (need INVINCI-CLIENT-src.tar.xz or AbyssClient/)"
+            exit 1
+          fi
+          test -f AbyssClient/build.gradle
+          echo "=== AbyssClient ==="
+          ls -la AbyssClient
+          cat AbyssClient/gradle.properties
+
+      - name: Build
+        working-directory: AbyssClient
+        run: |
+          set -e
+          chmod +x gradlew || true
+          bash gradlew remapJar --no-daemon --stacktrace
+
+      - name: List output
+        if: always()
+        run: ls -la AbyssClient/build/libs/ || true
+
+      - name: Upload JAR
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: INVINCI-CLIENT-jar
+          path: AbyssClient/build/libs/*-0.2.2.jar
+          if-no-files-found: error
